@@ -30,8 +30,9 @@ import net.wurstclient.settings.SliderSetting.ValueDisplay;
 import net.wurstclient.util.InventoryUtils;
 
 @SearchTags({"attribute swap", "weapon swap", "auto breach swap", "mace swap",
-	"auto swap", "auto shield break", "auto mace", "disable shield",
-	"item swap", "hotbar swap", "item saver", "durability saver"})
+	"auto density swap", "density mace swap", "auto swap", "auto shield break",
+	"auto mace", "disable shield", "item swap", "hotbar swap", "item saver",
+	"durability saver"})
 public final class AttributeSwapHack extends Hack
 	implements PlayerAttacksEntityListener, UpdateListener
 {
@@ -55,6 +56,16 @@ public final class AttributeSwapHack extends Hack
 	private final CheckboxSetting breachSwapping = new CheckboxSetting(
 		"Breach swapping",
 		"Swaps to a mace with Breach to deal more damage (Smart mode).", true);
+	
+	private final CheckboxSetting densitySwapping = new CheckboxSetting(
+		"Density swapping",
+		"Swaps to a mace with Density while falling, adding smash damage per block fallen. Breach still takes priority (Smart mode).",
+		true);
+	
+	private final SliderSetting minFallDistance =
+		new SliderSetting("Minimum fall",
+			"How far you must be falling before swapping to a Density mace.", 3,
+			1.5, 20, 0.5, ValueDisplay.DECIMAL.withSuffix("m"));
 	
 	private final CheckboxSetting shieldBreaker =
 		new CheckboxSetting("Shield breaker",
@@ -82,6 +93,8 @@ public final class AttributeSwapHack extends Hack
 		addSetting(shieldBreaker);
 		addSetting(itemSaver);
 		addSetting(breachSwapping);
+		addSetting(densitySwapping);
+		addSetting(minFallDistance);
 		addSetting(onlyWithKillAura);
 	}
 	
@@ -203,6 +216,19 @@ public final class AttributeSwapHack extends Hack
 				return breachSlot;
 		}
 		
+		// Density has priority over the item-saver fallback, but only while
+		// falling far enough for a smash attack. Breach is checked first above,
+		// so it keeps priority when both enchantments are available.
+		if(densitySwapping.isChecked() && isFallingFarEnough())
+		{
+			int densitySlot =
+				InventoryUtils.indexOf(s -> s.getItem() instanceof MaceItem
+					&& getEnchantLevel(s, Enchantments.DENSITY) > 0, 9);
+			
+			if(densitySlot != -1)
+				return densitySlot;
+		}
+		
 		int bestSlot = -1;
 		int bestScore = getDurabilityScore(current);
 		
@@ -234,6 +260,17 @@ public final class AttributeSwapHack extends Hack
 			return 4;
 		
 		return 0;
+	}
+	
+	/**
+	 * Returns whether the player is currently falling far enough for a mace
+	 * smash attack to benefit from Density. Vanilla requires a fall distance
+	 * above 1.5 blocks; elytra flight doesn't count as falling.
+	 */
+	private boolean isFallingFarEnough()
+	{
+		return MC.player.fallDistance >= minFallDistance.getValue()
+			&& !MC.player.isFallFlying();
 	}
 	
 	private int getEnchantLevel(ItemStack stack, ResourceKey<Enchantment> key)
