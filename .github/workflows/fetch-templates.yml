@@ -1,0 +1,40 @@
+name: Fetch screenshot templates
+
+# The gametest suite compares screenshots against template images hosted on
+# imgur. Imgur geo-blocks some regions and serves a small placeholder image
+# there instead of the real template, which breaks the comparison locally.
+# This workflow fetches the real templates from an unblocked runner and
+# commits them into src/gametest/resources so tests also work offline.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Download templates from imgur
+        run: |
+          mkdir -p src/gametest/resources/gametest-templates
+          for id in xSAHDXr EfzN9Cd LyQ5FSD i2Nr9is; do
+            curl -fsSL --retry 3 "https://i.imgur.com/$id.png" \
+              -o "src/gametest/resources/gametest-templates/$id.png"
+            python3 -c "import struct;d=open('src/gametest/resources/gametest-templates/$id.png','rb').read(33);w,h=struct.unpack('>II',d[16:24]);print('$id:',w,'x',h);exit(0 if w>500 and h>400 else 1)"
+          done
+
+      - name: Commit templates
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/gametest/resources/gametest-templates
+          if git diff --cached --quiet; then
+            echo "No template changes."
+            exit 0
+          fi
+          git commit -m "Fetch screenshot templates from imgur"
+          git push
