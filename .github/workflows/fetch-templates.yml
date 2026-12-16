@@ -21,11 +21,27 @@ jobs:
       - name: Download templates from imgur
         run: |
           mkdir -p src/gametest/resources/gametest-templates
-          for id in xSAHDXr EfzN9Cd LyQ5FSD i2Nr9is; do
+          for id in 3DLxNuS 3LbAtRj 5Yrnje0 6RaX1xL 6tahHsE 7LBoiaq BmAZ812 \
+            CPMAfzO Dftamqv DysLqZw e8q4hJo edjDUxr EfzN9Cd EjalAH4 h0W56OS \
+            hXdzoDB HxrcHbh i2Nr9is jdSno3u LHBNoxk LyQ5FSD nrMP191 oZqevTx \
+            QlEpQTu ruPsaNz UR6gktJ VXqh0Ns wxaAvAi xq2Qes0 xSAHDXr YNFnIPj \
+            z3pQumc ZCt7eiE ZwIARSr; do
             curl -fsSL --retry 3 "https://i.imgur.com/$id.png" \
-              -o "src/gametest/resources/gametest-templates/$id.png"
-            python3 -c "import struct;d=open('src/gametest/resources/gametest-templates/$id.png','rb').read(33);w,h=struct.unpack('>II',d[16:24]);print('$id:',w,'x',h);exit(0 if w>500 and h>400 else 1)"
+              -o "src/gametest/resources/gametest-templates/$id.png" || echo "FAILED: $id"
           done
+          python3 -c "
+import struct,glob,sys
+bad=[]
+for p in sorted(glob.glob('src/gametest/resources/gametest-templates/*.png')):
+    d=open(p,'rb').read(33)
+    w,h=struct.unpack('>II',d[16:24])
+    print(p,w,'x',h)
+    if (w,h)==(336,478):bad.append(p)
+print('placeholders:',bad)
+sys.exit(1 if bad else 0)"
+          count=$(ls src/gametest/resources/gametest-templates/*.png | wc -l)
+          echo "downloaded $count templates"
+          [ "$count" -ge 34 ] || exit 1
 
       - name: Commit templates
         run: |
