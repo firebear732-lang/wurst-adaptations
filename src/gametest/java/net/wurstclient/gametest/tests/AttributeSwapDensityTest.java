@@ -129,10 +129,30 @@ public final class AttributeSwapDensityTest extends SingleplayerTest
 	
 	private void attack()
 	{
+		dumpState("before attack");
+		
 		input.holdKey(options -> options.keyAttack);
 		context.waitTicks(2);
 		input.releaseKey(options -> options.keyAttack);
 		context.waitTick();
+		
+		dumpState("after attack");
+	}
+	
+	private void dumpState(String label)
+	{
+		logger.info(label + ": " + context.computeOnClient(mc -> {
+			StringBuilder sb = new StringBuilder();
+			sb.append("selected=").append(
+				mc.player.getInventory().getSelectedSlot());
+			sb.append(" fallDistance=").append(mc.player.fallDistance);
+			sb.append(" onGround=").append(mc.player.onGround);
+			sb.append(" noGravity=").append(mc.player.noGravity);
+			sb.append(" hitResult=")
+				.append(mc.hitResult == null ? "null"
+					: mc.hitResult.getType().name());
+			return sb.toString();
+		}));
 	}
 	
 	private int getSelectedSlot()
