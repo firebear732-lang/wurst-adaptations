@@ -201,6 +201,21 @@ public enum WurstClientTestHelper
 	
 	public static NativeImage downloadImage(String url)
 	{
+		// Prefer locally bundled templates: imgur geo-blocks some regions and
+		// serves a small placeholder image there instead of the real template.
+		String fileName = url.substring(url.lastIndexOf('/') + 1);
+		
+		try(InputStream localStream = WurstClientTestHelper.class
+			.getResourceAsStream("/gametest-templates/" + fileName))
+		{
+			if(localStream != null)
+				return NativeImage.read(localStream);
+				
+		}catch(IOException e)
+		{
+			// fall through to the network download below
+		}
+		
 		try(InputStream inputStream = URI.create(url).toURL().openStream())
 		{
 			return NativeImage.read(inputStream);
