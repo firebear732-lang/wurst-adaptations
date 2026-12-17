@@ -77,19 +77,30 @@ fi
 AUTH=(-H "Authorization: token $TOKEN" -H "Accept: application/vnd.github+json")
 
 echo "==> Creating release $TAG..."
-RELEASE_ID="$(curl -sf "${AUTH[@]}" -X POST "$API/releases" \
-	-d "{\"tag_name\":\"$TAG\",\"name\":\"$TITLE\",\"body\":\"Built from commit $(git rev-parse --short HEAD). See ADAPTATIONS.md for the changelog.\",\"draft\":false}" |
-	jq -r .id)"
+RELEASE_JSON="$(curl -sf "${AUTH[@]}" -X POST "$API/releases" \
+	-d "{\"tag_name\":\"$TAG\",\"name\":\"$TITLE\",\"body\":\"Built from commit $(git rev-parse --short HEAD). See ADAPTATIONS.md for the changelog.\",\"draft\":false}")"
 
-if [ -z "$RELEASE_ID" ] || [ "$RELEASE_ID" = "null" ]; then
+UPLOAD_URL="$(echo "$RELEASE_JSON" | jq -r .upload_url)"
+if [ -z "$UPLOAD_URL" ] || [ "$UPLOAD_URL" = "null" ]; then
 	echo "Release creation failed." >&2
 	exit 1
 fi
+# strip the {?name,label} template suffix from the upload URL
+UPLOAD_URL="${UPLOAD_URL%\{*}"
 
 echo "==> Uploading jar asset..."
-curl -sf "${AUTH[@]}" \
-	-H "Content-Type: application/java-archive" \
-	--data-binary "@$JAR" \
-	"$API/releases/$RELEASE_ID/assets?name=$(basename "$JAR")&label=Wurst+Client+jar" >/dev/null
+for attempt in 1 2 3; do
+	if curl -sf --max-time 300 "${AUTH[@]}" \
+		-H "Content-Type: application/java-archive" \
+		--data-binary "@$JAR" \
+		"$UPLOAD_URL?name=$(basename "$JAR")" >/dev/null; then
+		break
+	fi
+	echo "Upload attempt $attempt failed." >&2
+	sleep 5
+	if [ "$attempt" = 3 ]; then
+		exit 1
+	fi
+done
 
 echo "==> Done: $API/releases/tag/$TAG"
