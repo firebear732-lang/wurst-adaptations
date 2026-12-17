@@ -30,15 +30,15 @@ jobs:
               -o "src/gametest/resources/gametest-templates/$id.png" || echo "FAILED: $id"
           done
           python3 -c "
-import struct,glob,sys
-bad=[]
-for p in sorted(glob.glob('src/gametest/resources/gametest-templates/*.png')):
-    d=open(p,'rb').read(33)
-    w,h=struct.unpack('>II',d[16:24])
-    print(p,w,'x',h)
-    if (w,h)==(336,478):bad.append(p)
-print('placeholders:',bad)
-sys.exit(1 if bad else 0)"
+          import struct,glob,sys
+          bad=[]
+          for p in sorted(glob.glob('src/gametest/resources/gametest-templates/*.png')):
+              d=open(p,'rb').read(33)
+              w,h=struct.unpack('>II',d[16:24])
+              print(p,w,'x',h)
+              if (w,h)==(336,478):bad.append(p)
+          print('placeholders:',bad)
+          sys.exit(1 if bad else 0)"
           count=$(ls src/gametest/resources/gametest-templates/*.png | wc -l)
           echo "downloaded $count templates"
           [ "$count" -ge 34 ] || exit 1
