@@ -210,7 +210,7 @@ public enum WurstClientTestHelper
 		{
 			if(localStream != null)
 				return NativeImage.read(localStream);
-				
+			
 		}catch(IOException e)
 		{
 			// fall through to the network download below

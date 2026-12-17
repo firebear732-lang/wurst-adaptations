@@ -49,6 +49,7 @@ public final class AttributeSwapDensityTest extends SingleplayerTest
 		waitForHandSwing();
 		
 		runWurstCommand("t AttributeSwap on");
+		runWurstCommand("setmode AttributeSwap mode Smart");
 		runWurstCommand("setcheckbox AttributeSwap swap_back off");
 		
 		// float the player 3 blocks above the floor so that fall distance is
@@ -143,14 +144,13 @@ public final class AttributeSwapDensityTest extends SingleplayerTest
 	{
 		logger.info(label + ": " + context.computeOnClient(mc -> {
 			StringBuilder sb = new StringBuilder();
-			sb.append("selected=").append(
-				mc.player.getInventory().getSelectedSlot());
+			sb.append("selected=")
+				.append(mc.player.getInventory().getSelectedSlot());
 			sb.append(" fallDistance=").append(mc.player.fallDistance);
-			sb.append(" onGround=").append(mc.player.onGround);
-			sb.append(" noGravity=").append(mc.player.noGravity);
-			sb.append(" hitResult=")
-				.append(mc.hitResult == null ? "null"
-					: mc.hitResult.getType().name());
+			sb.append(" onGround=").append(mc.player.onGround());
+			sb.append(" noGravity=").append(mc.player.isNoGravity());
+			sb.append(" hitResult=").append(
+				mc.hitResult == null ? "null" : mc.hitResult.getType().name());
 			return sb.toString();
 		}));
 	}
@@ -209,6 +209,7 @@ public final class AttributeSwapDensityTest extends SingleplayerTest
 		clearToasts();
 		
 		runWurstCommand("t AttributeSwap off");
+		runWurstCommand("setmode AttributeSwap mode Simple");
 		runWurstCommand("setcheckbox AttributeSwap swap_back on");
 		
 		setNoGravity(false);
