@@ -18,7 +18,7 @@ import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.wurstclient.gametest.SingleplayerTest;
 
 /**
- * Tests the mace swapping of AttributeSwap:
+ * Tests the item swapping of AttributeSwap:
  * <ul>
  * <li>Phase A: vs an armored target with no Breach mace in the hotbar, a
  * Density mace is swapped to while falling.</li>
@@ -26,11 +26,12 @@ import net.wurstclient.gametest.SingleplayerTest;
  * damage-optimal choice picks the Density mace.</li>
  * <li>Phase B2: with damage-optimal swapping off, the legacy fixed priority
  * picks the Breach mace over the Density mace.</li>
- * <li>Phase C: while falling less than the minimum fall distance, no swap to
- * a Density mace happens.</li>
- * <li>Phase D: attacking with a non-weapon in the main hand swaps to a spear
- * with Lunge in the hotbar.</li>
- * <li>Phase D2: with lunge swapping off, no swap to the spear happens.</li>
+ * <li>Phase C: Density swapping triggers regardless of fall distance (there
+ * is no minimum fall gate anymore).</li>
+ * <li>Phase D: when no entity is targeted, attacking with a non-weapon swaps
+ * to a spear with Lunge in the hotbar.</li>
+ * <li>Phase D2: with lunge swapping off, no swap happens when no entity is
+ * targeted.</li>
  * </ul>
  */
 public final class AttributeSwapDensityTest extends SingleplayerTest
@@ -44,7 +45,7 @@ public final class AttributeSwapDensityTest extends SingleplayerTest
 	@Override
 	protected void runImpl()
 	{
-		logger.info("Testing density swapping and breach priority");
+		logger.info("Testing breach/density and lunge swapping");
 		
 		runCommand("item replace entity @s hotbar.0 with diamond_sword");
 		runCommand("item replace entity @s hotbar.1"
@@ -126,8 +127,9 @@ public final class AttributeSwapDensityTest extends SingleplayerTest
 		
 		logger.info("Phase B2 passed: legacy breach priority respected");
 		
-		// Phase C: fall less than the minimum fall distance. No swap to a
-		// density mace should happen anymore.
+		// Phase C: there is no minimum fall distance anymore. Vs a targeted
+		// entity, the density mace should be swapped to even while falling
+		// only 1m.
 		zombie2.discard();
 		IronGolem golem = spawnFloatingMob(EntityType.IRON_GOLEM, 2);
 		input.pressKey(options -> options.keyHotbarSlots[0]);
@@ -140,21 +142,24 @@ public final class AttributeSwapDensityTest extends SingleplayerTest
 		attack();
 		
 		selected = getSelectedSlot();
-		if(selected != 0)
+		if(selected != 1)
 			throw new RuntimeException(
-				"Density swapping seems broken: expected no swap while"
-					+ " falling only 1m (below the 3m minimum), but slot "
-					+ (selected + 1) + " is selected");
+				"Density swapping seems broken: expected the density mace in"
+					+ " slot 2 to be selected vs a targeted entity even while"
+					+ " falling only 1m, but slot " + (selected + 1)
+					+ " is selected");
 		
-		logger.info("Phase C passed: minimum fall distance respected");
+		logger.info("Phase C passed: no minimum fall distance");
 		
-		// Phase D: attacking with a non-weapon in the main hand while a spear
-		// with Lunge sits in the hotbar swaps to that spear.
+		// Phase D: the lunge swap only happens when NO entity is targeted.
+		// Discard the golem, hold a non-weapon (stick) and attack empty air:
+		// the lunge spear should be swapped to.
+		golem.discard();
 		runCommand("item replace entity @s hotbar.3"
 			+ " with wooden_spear[enchantments={\"minecraft:lunge\":2}]");
 		runCommand("item replace entity @s hotbar.4 with stick");
 		input.pressKey(options -> options.keyHotbarSlots[4]);
-		context.waitTicks(2);
+		context.waitTicks(5);
 		clearParticles();
 		
 		attack();
@@ -163,16 +168,17 @@ public final class AttributeSwapDensityTest extends SingleplayerTest
 		if(selected != 3)
 			throw new RuntimeException(
 				"Lunge swapping seems broken: expected the lunge spear in"
-					+ " slot 4 to be selected when attacking with a non-weapon,"
-					+ " but slot " + (selected + 1) + " is selected");
+					+ " slot 4 to be selected when attacking with a non-weapon"
+					+ " while not targeting an entity, but slot "
+					+ (selected + 1) + " is selected");
 		
 		logger.info("Phase D passed: lunge spear swapped to");
 		
-		// Phase D2: with lunge swapping off, attacking with a non-weapon does
-		// not swap to the spear.
+		// Phase D2: with lunge swapping off, attacking with a non-weapon
+		// while not targeting an entity does not swap to the spear.
 		runWurstCommand("setcheckbox AttributeSwap lunge_swapping off");
 		input.pressKey(options -> options.keyHotbarSlots[4]);
-		context.waitTicks(2);
+		context.waitTicks(5);
 		clearParticles();
 		
 		attack();

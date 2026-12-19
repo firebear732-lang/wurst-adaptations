@@ -19,6 +19,24 @@ client jar as an asset.
 
 ## Changelog
 
+### v0.4.0 — 2026-12-19
+
+**AttributeSwap: simplified triggers**
+
+- Removed the **"Minimum fall"** slider: the Breach/Density mace swap no
+  longer depends on fall distance. It now triggers whenever the player
+  targets an entity (the legacy path also dropped its armour-only condition).
+- **Lunge swapping** now triggers only when NO entity is targeted: attacking
+  with a non-weapon in the main hand while looking at a block (or nothing)
+  swaps to the first spear with Lunge in the hotbar. Attacking an entity
+  leaves the lunge swap alone.
+
+**Tests**
+
+- `AttributeSwapDensityTest` rewritten accordingly: Phase C now asserts the
+  swap happens at any fall distance, Phase D tests the lunge swap with no
+  entity targeted, Phase D2 tests the toggle with no entity targeted.
+
 ### v0.3.0 — 2026-12-19
 
 **AttributeSwap: lunge swapping**

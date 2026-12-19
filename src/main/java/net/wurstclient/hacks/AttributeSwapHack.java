@@ -20,8 +20,10 @@ import net.minecraft.world.item.MaceItem;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.phys.HitResult;
 import net.wurstclient.Category;
 import net.wurstclient.SearchTags;
+import net.wurstclient.events.LeftClickListener;
 import net.wurstclient.events.PlayerAttacksEntityListener;
 import net.wurstclient.events.UpdateListener;
 import net.wurstclient.hack.Hack;
@@ -37,7 +39,7 @@ import net.wurstclient.util.InventoryUtils;
 	"durability saver", "lunge swap", "spear swap", "auto lunge",
 	"lunge enchantment swap"})
 public final class AttributeSwapHack extends Hack
-	implements PlayerAttacksEntityListener, UpdateListener
+	implements PlayerAttacksEntityListener, LeftClickListener, UpdateListener
 {
 	private final EnumSetting<Mode> mode = new EnumSetting<>("Mode",
 		"Simple: swaps to a fixed hotbar slot on attack.\n"
@@ -62,13 +64,8 @@ public final class AttributeSwapHack extends Hack
 	
 	private final CheckboxSetting densitySwapping = new CheckboxSetting(
 		"Density swapping",
-		"Considers a mace with Density while falling, adding smash damage per block fallen (Smart mode).",
+		"Considers a mace with Density, adding smash damage per block fallen (Smart mode). Triggers whenever you target an entity.",
 		true);
-	
-	private final SliderSetting minFallDistance =
-		new SliderSetting("Minimum fall",
-			"How far you must be falling before swapping to a Density mace.", 3,
-			1.5, 20, 0.5, ValueDisplay.DECIMAL.withSuffix("m"));
 	
 	private final CheckboxSetting damageOptimalMace = new CheckboxSetting(
 		"Damage optimal mace",
@@ -77,7 +74,7 @@ public final class AttributeSwapHack extends Hack
 	
 	private final CheckboxSetting lungeSwapping = new CheckboxSetting(
 		"Lunge swapping",
-		"Swaps to a spear with Lunge when attacking with a non-weapon in the main hand (Smart mode).",
+		"Swaps to a spear with Lunge when attacking with a non-weapon while not targeting an entity (Smart mode).",
 		true);
 	
 	private final CheckboxSetting shieldBreaker =
@@ -107,7 +104,6 @@ public final class AttributeSwapHack extends Hack
 		addSetting(itemSaver);
 		addSetting(breachSwapping);
 		addSetting(densitySwapping);
-		addSetting(minFallDistance);
 		addSetting(damageOptimalMace);
 		addSetting(lungeSwapping);
 		addSetting(onlyWithKillAura);
@@ -121,6 +117,7 @@ public final class AttributeSwapHack extends Hack
 		originalSlot = -1;
 		
 		EVENTS.add(PlayerAttacksEntityListener.class, this);
+		EVENTS.add(LeftClickListener.class, this);
 		EVENTS.add(UpdateListener.class, this);
 	}
 	
@@ -128,6 +125,7 @@ public final class AttributeSwapHack extends Hack
 	protected void onDisable()
 	{
 		EVENTS.remove(PlayerAttacksEntityListener.class, this);
+		EVENTS.remove(LeftClickListener.class, this);
 		EVENTS.remove(UpdateListener.class, this);
 		
 		if(awaitingBack)
@@ -147,6 +145,32 @@ public final class AttributeSwapHack extends Hack
 			return;
 		
 		performSwap(target);
+	}
+	
+	@Override
+	public void onLeftClick(LeftClickEvent event)
+	{
+		if(mode.getSelected() != Mode.SMART)
+			return;
+		if(onlyWithKillAura.isChecked()
+			&& !WURST.getHax().killauraHack.isEnabled())
+			return;
+		
+		// Lunge swapping only happens when no entity is targeted.
+		HitResult hit = MC.hitResult;
+		if(hit != null && hit.getType() == HitResult.Type.ENTITY)
+			return;
+		
+		if(!lungeSwapping.isChecked())
+			return;
+		
+		// Only swap when the main hand holds a non-weapon.
+		if(MC.player.getMainHandItem().has(DataComponents.WEAPON))
+			return;
+		
+		int lungeSlot = getLungeSlot();
+		if(lungeSlot != -1)
+			doSwap(lungeSlot);
 	}
 	
 	@Override
@@ -208,18 +232,6 @@ public final class AttributeSwapHack extends Hack
 	{
 		ItemStack current = MC.player.getMainHandItem();
 		
-		// Lunge swapping: when attacking with a non-weapon in the main hand
-		// while a spear with Lunge sits in the hotbar, swap to the spear.
-		if(lungeSwapping.isChecked() && !current.has(DataComponents.WEAPON))
-		{
-			int lungeSlot = InventoryUtils.indexOf(
-				s -> isSpear(s) && getEnchantLevel(s, Enchantments.LUNGE) > 0,
-				9);
-			
-			if(lungeSlot != -1)
-				return lungeSlot;
-		}
-		
 		if(target instanceof LivingEntity living && shieldBreaker.isChecked()
 			&& living.isBlocking())
 		{
@@ -239,8 +251,7 @@ public final class AttributeSwapHack extends Hack
 				return optimalSlot;
 		}else
 		{
-			if(breachSwapping.isChecked() && target instanceof LivingEntity le
-				&& le.getAttributes().getValue(Attributes.ARMOR) > 0)
+			if(breachSwapping.isChecked() && target instanceof LivingEntity le)
 			{
 				int breachSlot =
 					InventoryUtils
@@ -253,9 +264,9 @@ public final class AttributeSwapHack extends Hack
 					return breachSlot;
 			}
 			
-			// Density has priority over the item-saver fallback, but only
-			// while falling far enough for a smash attack.
-			if(densitySwapping.isChecked() && isFallingFarEnough())
+			// Density has priority over the item-saver fallback and counts
+			// whenever an entity is targeted.
+			if(densitySwapping.isChecked())
 			{
 				int densitySlot =
 					InventoryUtils
@@ -303,23 +314,12 @@ public final class AttributeSwapHack extends Hack
 	}
 	
 	/**
-	 * Returns whether the player is currently falling far enough for a mace
-	 * smash attack to benefit from Density. Vanilla requires a fall distance
-	 * above 1.5 blocks; elytra flight doesn't count as falling.
-	 */
-	private boolean isFallingFarEnough()
-	{
-		return MC.player.fallDistance >= minFallDistance.getValue()
-			&& !MC.player.isFallFlying();
-	}
-	
-	/**
 	 * Picks the mace in the hotbar with the highest estimated damage against
 	 * the target. Breach reduces the target's armour effectiveness by 15% per
 	 * level (vanilla CombatRules), Density adds 0.5 damage per block fallen
 	 * per level on smash attacks. Each enchantment only counts when enabled
-	 * via its own setting; Density only counts while falling far enough for a
-	 * smash attack. Returns -1 when no mace beats the alternatives.
+	 * via its own setting; both count whenever an entity is targeted.
+	 * Returns -1 when no mace beats the alternatives.
 	 */
 	private int getDamageOptimalSlot(LivingEntity target)
 	{
@@ -349,8 +349,7 @@ public final class AttributeSwapHack extends Hack
 					getBreachDelta(armor, toughness, incoming, breachLevel);
 			
 			int densityLevel = getEnchantLevel(stack, Enchantments.DENSITY);
-			if(densitySwapping.isChecked() && densityLevel > 0
-				&& isFallingFarEnough())
+			if(densitySwapping.isChecked() && densityLevel > 0)
 				delta += 0.5 * densityLevel * fall;
 			
 			if(delta > bestDelta)
@@ -394,6 +393,15 @@ public final class AttributeSwapHack extends Hack
 		double withBreach = Mth.clamp(k * (1 - 0.15 * breachLevel), 0, 1);
 		
 		return damage * (withoutBreach - withBreach);
+	}
+	
+	/**
+	 * Returns the first hotbar slot holding a spear with Lunge, or -1.
+	 */
+	private int getLungeSlot()
+	{
+		return InventoryUtils.indexOf(
+			s -> isSpear(s) && getEnchantLevel(s, Enchantments.LUNGE) > 0, 9);
 	}
 	
 	/**
