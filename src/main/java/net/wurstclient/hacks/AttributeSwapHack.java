@@ -7,6 +7,7 @@
  */
 package net.wurstclient.hacks;
 
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.Mth;
@@ -33,7 +34,8 @@ import net.wurstclient.util.InventoryUtils;
 @SearchTags({"attribute swap", "weapon swap", "auto breach swap", "mace swap",
 	"auto density swap", "density mace swap", "auto swap", "auto shield break",
 	"auto mace", "disable shield", "item swap", "hotbar swap", "item saver",
-	"durability saver"})
+	"durability saver", "lunge swap", "spear swap", "auto lunge",
+	"lunge enchantment swap"})
 public final class AttributeSwapHack extends Hack
 	implements PlayerAttacksEntityListener, UpdateListener
 {
@@ -73,6 +75,11 @@ public final class AttributeSwapHack extends Hack
 		"Compares the estimated damage of the Breach and Density maces against the target and swaps to the one that deals more (Smart mode). When off, Breach keeps priority over Density.",
 		true);
 	
+	private final CheckboxSetting lungeSwapping = new CheckboxSetting(
+		"Lunge swapping",
+		"Swaps to a spear with Lunge when attacking with a non-weapon in the main hand (Smart mode).",
+		true);
+	
 	private final CheckboxSetting shieldBreaker =
 		new CheckboxSetting("Shield breaker",
 			"Swaps to an axe when target is blocking (Smart mode).", true);
@@ -102,6 +109,7 @@ public final class AttributeSwapHack extends Hack
 		addSetting(densitySwapping);
 		addSetting(minFallDistance);
 		addSetting(damageOptimalMace);
+		addSetting(lungeSwapping);
 		addSetting(onlyWithKillAura);
 	}
 	
@@ -199,6 +207,18 @@ public final class AttributeSwapHack extends Hack
 	private int getSmartSlot(Entity target)
 	{
 		ItemStack current = MC.player.getMainHandItem();
+		
+		// Lunge swapping: when attacking with a non-weapon in the main hand
+		// while a spear with Lunge sits in the hotbar, swap to the spear.
+		if(lungeSwapping.isChecked() && !current.has(DataComponents.WEAPON))
+		{
+			int lungeSlot = InventoryUtils.indexOf(
+				s -> isSpear(s) && getEnchantLevel(s, Enchantments.LUNGE) > 0,
+				9);
+			
+			if(lungeSlot != -1)
+				return lungeSlot;
+		}
 		
 		if(target instanceof LivingEntity living && shieldBreaker.isChecked()
 			&& living.isBlocking())
@@ -374,6 +394,16 @@ public final class AttributeSwapHack extends Hack
 		double withBreach = Mth.clamp(k * (1 - 0.15 * breachLevel), 0, 1);
 		
 		return damage * (withoutBreach - withBreach);
+	}
+	
+	/**
+	 * Vanilla identifies spears by their kinetic weapon component, which
+	 * every item registered with Item.Properties#spear carries (spears are
+	 * plain Items in 1.21.11, not a dedicated class).
+	 */
+	private boolean isSpear(ItemStack stack)
+	{
+		return stack.has(DataComponents.KINETIC_WEAPON);
 	}
 	
 	private int getEnchantLevel(ItemStack stack, ResourceKey<Enchantment> key)

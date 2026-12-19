@@ -28,6 +28,9 @@ import net.wurstclient.gametest.SingleplayerTest;
  * picks the Breach mace over the Density mace.</li>
  * <li>Phase C: while falling less than the minimum fall distance, no swap to
  * a Density mace happens.</li>
+ * <li>Phase D: attacking with a non-weapon in the main hand swaps to a spear
+ * with Lunge in the hotbar.</li>
+ * <li>Phase D2: with lunge swapping off, no swap to the spear happens.</li>
  * </ul>
  */
 public final class AttributeSwapDensityTest extends SingleplayerTest
@@ -144,6 +147,46 @@ public final class AttributeSwapDensityTest extends SingleplayerTest
 					+ (selected + 1) + " is selected");
 		
 		logger.info("Phase C passed: minimum fall distance respected");
+		
+		// Phase D: attacking with a non-weapon in the main hand while a spear
+		// with Lunge sits in the hotbar swaps to that spear.
+		runCommand("item replace entity @s hotbar.3"
+			+ " with wooden_spear[enchantments={\"minecraft:lunge\":2}]");
+		runCommand("item replace entity @s hotbar.4 with stick");
+		input.pressKey(options -> options.keyHotbarSlots[4]);
+		context.waitTicks(2);
+		clearParticles();
+		
+		attack();
+		
+		selected = getSelectedSlot();
+		if(selected != 3)
+			throw new RuntimeException(
+				"Lunge swapping seems broken: expected the lunge spear in"
+					+ " slot 4 to be selected when attacking with a non-weapon,"
+					+ " but slot " + (selected + 1) + " is selected");
+		
+		logger.info("Phase D passed: lunge spear swapped to");
+		
+		// Phase D2: with lunge swapping off, attacking with a non-weapon does
+		// not swap to the spear.
+		runWurstCommand("setcheckbox AttributeSwap lunge_swapping off");
+		input.pressKey(options -> options.keyHotbarSlots[4]);
+		context.waitTicks(2);
+		clearParticles();
+		
+		attack();
+		
+		selected = getSelectedSlot();
+		if(selected != 4)
+			throw new RuntimeException(
+				"Lunge swapping seems broken: expected no swap to the spear"
+					+ " with lunge swapping off, but slot " + (selected + 1)
+					+ " is selected");
+		
+		runWurstCommand("setcheckbox AttributeSwap lunge_swapping on");
+		
+		logger.info("Phase D2 passed: lunge swap respects the toggle");
 		
 		cleanUp(golem);
 	}

@@ -19,6 +19,24 @@ client jar as an asset.
 
 ## Changelog
 
+### v0.3.0 — 2026-12-19
+
+**AttributeSwap: lunge swapping**
+
+- New **"Lunge swapping"** option (default on, Smart mode): when attacking with
+  a non-weapon item in the main hand, swaps to the first spear with Lunge in
+  the hotbar. A "weapon" is anything carrying vanilla's `WEAPON` data
+  component (swords, tools, maces, tridents, spears); a spear is identified by
+  vanilla's `KINETIC_WEAPON` component, matching how vanilla detects spears.
+- The Lunge enchantment (max level 3, vanilla) adds a forward impulse per
+  attack level via its `POST_PIERCING_ATTACK` effect.
+
+**Tests**
+
+- `AttributeSwapDensityTest` extended: Phase D verifies the swap to a Lunge
+  spear when attacking with a non-weapon, Phase D2 verifies no swap happens
+  when the option is off.
+
 ### v0.2.0 — 2026-12-18
 
 **Branding**
