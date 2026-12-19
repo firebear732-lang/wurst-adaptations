@@ -19,6 +19,28 @@ client jar as an asset.
 
 ## Changelog
 
+### v0.2.0 — 2026-12-18
+
+**Branding**
+
+- Mod name "Wurst Adaptations" with a personalised description; in-game chat
+  prefix changed from `[Wurst]` to `[Adaptations]`.
+
+**AttributeSwap: damage-optimal mace swapping**
+
+- New **"Damage-optimal mace"** option (default on, Smart mode): compares the
+  estimated damage of the Breach and Density maces against the target and
+  swaps to the one that deals more. Breach's contribution mirrors vanilla
+  `CombatRules#getDamageAfterAbsorb` (armour effectiveness −15% per level);
+  Density's is the exact smash bonus (0.5 damage per block fallen per level).
+- With the option off, the legacy fixed priority applies: Breach over Density.
+
+**Tests**
+
+- `AttributeSwapDensityTest` extended: Phase B now verifies the damage-optimal
+  choice, new Phase B2 verifies the legacy Breach priority when the option is
+  off.
+
 ### v0.1.0 — 2026-12-14
 
 **AttributeSwap: Density swapping** (`hacks/AttributeSwapHack.java`)

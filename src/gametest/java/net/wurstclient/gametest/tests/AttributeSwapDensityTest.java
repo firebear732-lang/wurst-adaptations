@@ -18,12 +18,14 @@ import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.wurstclient.gametest.SingleplayerTest;
 
 /**
- * Tests the density swapping feature of AttributeSwap:
+ * Tests the mace swapping of AttributeSwap:
  * <ul>
  * <li>Phase A: vs an armored target with no Breach mace in the hotbar, a
  * Density mace is swapped to while falling.</li>
- * <li>Phase B: vs an armored target with both maces available while falling,
- * the Breach mace takes priority over the Density mace.</li>
+ * <li>Phase B: with both maces available while falling high, the
+ * damage-optimal choice picks the Density mace.</li>
+ * <li>Phase B2: with damage-optimal swapping off, the legacy fixed priority
+ * picks the Breach mace over the Density mace.</li>
  * <li>Phase C: while falling less than the minimum fall distance, no swap to
  * a Density mace happens.</li>
  * </ul>
@@ -95,13 +97,31 @@ public final class AttributeSwapDensityTest extends SingleplayerTest
 		attack();
 		
 		selected = getSelectedSlot();
+		if(selected != 1)
+			throw new RuntimeException(
+				"Damage-optimal swapping seems broken: expected the density"
+					+ " mace in slot 2 to deal more damage vs an armored"
+					+ " target while falling high, but slot " + (selected + 1)
+					+ " is selected");
+		
+		logger.info("Phase B passed: damage-optimal mace chosen");
+		
+		// Phase B2: with damage-optimal swapping off, the legacy fixed
+		// priority applies and the Breach mace wins over the Density mace.
+		runWurstCommand("setcheckbox AttributeSwap damage_optimal_mace off");
+		
+		attack();
+		
+		selected = getSelectedSlot();
 		if(selected != 2)
 			throw new RuntimeException(
 				"Breach priority seems broken: expected the breach mace in"
 					+ " slot 3 to be selected over the density mace while"
 					+ " falling, but slot " + (selected + 1) + " is selected");
 		
-		logger.info("Phase B passed: breach mace takes priority");
+		runWurstCommand("setcheckbox AttributeSwap damage_optimal_mace on");
+		
+		logger.info("Phase B2 passed: legacy breach priority respected");
 		
 		// Phase C: fall less than the minimum fall distance. No swap to a
 		// density mace should happen anymore.

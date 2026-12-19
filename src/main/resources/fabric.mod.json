@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "id": "wurst",
   "version": "${version}",
-  "name": "Wurst Client",
-  "description": "Wurst Wurst Wurst!",
+  "name": "Wurst Adaptations",
+  "description": "Personalised Wurst adaptations for Minecraft 1.21.11: damage-optimal Breach/Density mace swapping and more.",
   "authors": [
     "Alexander01998"
   ],

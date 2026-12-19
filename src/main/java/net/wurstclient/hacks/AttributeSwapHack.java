@@ -9,6 +9,7 @@ package net.wurstclient.hacks;
 
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -59,13 +60,18 @@ public final class AttributeSwapHack extends Hack
 	
 	private final CheckboxSetting densitySwapping = new CheckboxSetting(
 		"Density swapping",
-		"Swaps to a mace with Density while falling, adding smash damage per block fallen. Breach still takes priority (Smart mode).",
+		"Considers a mace with Density while falling, adding smash damage per block fallen (Smart mode).",
 		true);
 	
 	private final SliderSetting minFallDistance =
 		new SliderSetting("Minimum fall",
 			"How far you must be falling before swapping to a Density mace.", 3,
 			1.5, 20, 0.5, ValueDisplay.DECIMAL.withSuffix("m"));
+	
+	private final CheckboxSetting damageOptimalMace = new CheckboxSetting(
+		"Damage optimal mace",
+		"Compares the estimated damage of the Breach and Density maces against the target and swaps to the one that deals more (Smart mode). When off, Breach keeps priority over Density.",
+		true);
 	
 	private final CheckboxSetting shieldBreaker =
 		new CheckboxSetting("Shield breaker",
@@ -95,6 +101,7 @@ public final class AttributeSwapHack extends Hack
 		addSetting(breachSwapping);
 		addSetting(densitySwapping);
 		addSetting(minFallDistance);
+		addSetting(damageOptimalMace);
 		addSetting(onlyWithKillAura);
 	}
 	
@@ -205,28 +212,41 @@ public final class AttributeSwapHack extends Hack
 				return axeSlot;
 		}
 		
-		if(breachSwapping.isChecked() && target instanceof LivingEntity le
-			&& le.getAttributes().getValue(Attributes.ARMOR) > 0)
+		if(damageOptimalMace.isChecked() && target instanceof LivingEntity le)
 		{
-			int breachSlot =
-				InventoryUtils.indexOf(s -> s.getItem() instanceof MaceItem
-					&& getEnchantLevel(s, Enchantments.BREACH) > 0, 9);
-			
-			if(breachSlot != -1)
-				return breachSlot;
-		}
-		
-		// Density has priority over the item-saver fallback, but only while
-		// falling far enough for a smash attack. Breach is checked first above,
-		// so it keeps priority when both enchantments are available.
-		if(densitySwapping.isChecked() && isFallingFarEnough())
+			int optimalSlot = getDamageOptimalSlot(le);
+			if(optimalSlot != -1)
+				return optimalSlot;
+		}else
 		{
-			int densitySlot =
-				InventoryUtils.indexOf(s -> s.getItem() instanceof MaceItem
-					&& getEnchantLevel(s, Enchantments.DENSITY) > 0, 9);
+			if(breachSwapping.isChecked() && target instanceof LivingEntity le
+				&& le.getAttributes().getValue(Attributes.ARMOR) > 0)
+			{
+				int breachSlot =
+					InventoryUtils
+						.indexOf(
+							s -> s.getItem() instanceof MaceItem
+								&& getEnchantLevel(s, Enchantments.BREACH) > 0,
+							9);
+				
+				if(breachSlot != -1)
+					return breachSlot;
+			}
 			
-			if(densitySlot != -1)
-				return densitySlot;
+			// Density has priority over the item-saver fallback, but only
+			// while falling far enough for a smash attack.
+			if(densitySwapping.isChecked() && isFallingFarEnough())
+			{
+				int densitySlot =
+					InventoryUtils
+						.indexOf(
+							s -> s.getItem() instanceof MaceItem
+								&& getEnchantLevel(s, Enchantments.DENSITY) > 0,
+							9);
+				
+				if(densitySlot != -1)
+					return densitySlot;
+			}
 		}
 		
 		int bestSlot = -1;
@@ -271,6 +291,89 @@ public final class AttributeSwapHack extends Hack
 	{
 		return MC.player.fallDistance >= minFallDistance.getValue()
 			&& !MC.player.isFallFlying();
+	}
+	
+	/**
+	 * Picks the mace in the hotbar with the highest estimated damage against
+	 * the target. Breach reduces the target's armour effectiveness by 15% per
+	 * level (vanilla CombatRules), Density adds 0.5 damage per block fallen
+	 * per level on smash attacks. Each enchantment only counts when enabled
+	 * via its own setting; Density only counts while falling far enough for a
+	 * smash attack. Returns -1 when no mace beats the alternatives.
+	 */
+	private int getDamageOptimalSlot(LivingEntity target)
+	{
+		int bestSlot = -1;
+		double bestDelta = 0;
+		
+		double armor = target.getAttributes().getValue(Attributes.ARMOR);
+		double toughness =
+			target.getAttributes().getValue(Attributes.ARMOR_TOUGHNESS);
+		
+		// 7 = the mace's base attack damage; the smash bonus every mace gets
+		// equally cancels out when comparing them
+		double incoming = 7 + getSmashBonus(MC.player.fallDistance);
+		double fall = MC.player.fallDistance;
+		
+		for(int slot = 0; slot < 9; slot++)
+		{
+			ItemStack stack = MC.player.getInventory().getItem(slot);
+			if(!(stack.getItem() instanceof MaceItem))
+				continue;
+			
+			double delta = 0;
+			
+			int breachLevel = getEnchantLevel(stack, Enchantments.BREACH);
+			if(breachSwapping.isChecked() && breachLevel > 0)
+				delta +=
+					getBreachDelta(armor, toughness, incoming, breachLevel);
+			
+			int densityLevel = getEnchantLevel(stack, Enchantments.DENSITY);
+			if(densitySwapping.isChecked() && densityLevel > 0
+				&& isFallingFarEnough())
+				delta += 0.5 * densityLevel * fall;
+			
+			if(delta > bestDelta)
+			{
+				bestDelta = delta;
+				bestSlot = slot;
+			}
+		}
+		
+		return bestSlot;
+	}
+	
+	/**
+	 * Vanilla's smash-attack bonus from MaceItem#getAttackDamageBonus, which
+	 * every mace gets equally and therefore cancels out when comparing them.
+	 */
+	private double getSmashBonus(double fallDistance)
+	{
+		if(fallDistance <= 1.5)
+			return 0;
+		if(fallDistance <= 3)
+			return 4 * fallDistance;
+		if(fallDistance <= 8)
+			return 12 + 2 * (fallDistance - 3);
+		return 22 + fallDistance - 8;
+	}
+	
+	/**
+	 * The extra damage Breach deals, mirroring CombatRules#getDamageAfterAbsorb
+	 * with and without the enchantment: Breach multiplies the armour
+	 * effectiveness by (1 - 0.15 * level).
+	 */
+	private double getBreachDelta(double armor, double toughness, double damage,
+		int breachLevel)
+	{
+		double i = 2 + toughness / 4;
+		double j = Mth.clamp(armor - damage / i, armor * 0.2, 20);
+		double k = j / 25;
+		
+		double withoutBreach = Mth.clamp(k, 0, 1);
+		double withBreach = Mth.clamp(k * (1 - 0.15 * breachLevel), 0, 1);
+		
+		return damage * (withoutBreach - withBreach);
 	}
 	
 	private int getEnchantLevel(ItemStack stack, ResourceKey<Enchantment> key)
