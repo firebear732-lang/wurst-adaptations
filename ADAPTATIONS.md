@@ -19,6 +19,30 @@ client jar as an asset.
 
 ## Changelog
 
+### v0.5.0 — 2026-12-20
+
+**New hack: StunSlam**
+
+- Falling shield-slammer in the Combat category. While falling at least the
+  configurable **"Minimum fall"** distance (default 3m, elytra flight
+  excluded) and attacking a **blocking** target with an **axe** and a **mace**
+  in the hotbar, StunSlam performs a shield-breaker swap to the axe, then
+  immediately a mace swap to whichever mace deals the most estimated damage
+  (shared damage model with AttributeSwap via the new `MaceDamage` utility:
+  Breach −15% armour effectiveness per level, Density +0.5/block/level).
+
+**Refactor**
+
+- Extracted the mace damage estimation (smash bonus, Breach delta, enchant
+  lookup) from `AttributeSwapHack` into `net.wurstclient.util.MaceDamage` so
+  StunSlam and AttributeSwap share one model.
+
+**Tests**
+
+- New `StunSlamTest`: Phase A (no swap without both axe and mace), Phase B
+  (shield-breaker + mace slam vs a blocking target while falling), Phase C
+  (minimum fall respected), Phase D (no slam when the target isn't blocking).
+
 ### v0.4.0 — 2026-12-19
 
 **AttributeSwap: simplified triggers**
