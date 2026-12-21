@@ -19,6 +19,24 @@ client jar as an asset.
 
 ## Changelog
 
+### v0.6.0 — 2026-12-21
+
+**StunSlam: configurable axe→mace delay**
+
+- New **"Slam delay"** slider (default 2 ticks, range 0–20, `instant` at 0):
+  the shield-breaker swap to the axe now happens immediately on the attack,
+  and the mace swap to the damage-optimal mace follows only after the delay
+  has elapsed — an `UpdateListener` countdown mirroring AttributeSwap's
+  swap-back pattern. The mace stage re-checks the target is still alive when
+  the delay expires.
+
+**Tests**
+
+- `StunSlamTest` updated for the two-stage flow: Phase B waits past the
+  default delay before asserting the mace selection; new Phase B2 sets a
+  custom 8-tick delay via `.setslider`, asserts the intermediate axe state
+  right after the attack and the mace only once the delay has passed.
+
 ### v0.5.0 — 2026-12-20
 
 **New hack: StunSlam**

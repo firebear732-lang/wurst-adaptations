@@ -31,7 +31,10 @@ import net.wurstclient.gametest.SingleplayerTest;
  * <li>Phase A: with only an axe in the hotbar (no mace), attacking a blocking
  * target while falling doesn't swap.</li>
  * <li>Phase B: with both an axe and a mace in the hotbar, attacking a
- * blocking target while falling performs the shield-breaker + mace swap.</li>
+ * blocking target while falling performs the shield-breaker swap, then
+ * after the default 2-tick slam delay swaps to the mace.</li>
+ * <li>Phase B2: a custom slam delay keeps the axe state visible right after
+ * the attack and only selects the mace once the delay has passed.</li>
  * <li>Phase C: while falling less than the minimum fall distance, no swap
  * happens.</li>
  * <li>Phase D: when the target isn't blocking, no swap happens.</li>
@@ -91,7 +94,8 @@ public final class StunSlamTest extends SingleplayerTest
 		logger.info("Phase A passed: no swap without both axe and mace");
 		
 		// Phase B: add a mace. Attacking the blocking target while falling
-		// must perform the shield-breaker + mace swap.
+		// must perform the shield-breaker swap, then after the default
+		// 2-tick slam delay swap to the mace.
 		runCommand("item replace entity @s hotbar.1"
 			+ " with mace[enchantments={\"minecraft:density\":3}]");
 		context.waitTicks(2);
@@ -102,6 +106,9 @@ public final class StunSlamTest extends SingleplayerTest
 		
 		attack();
 		
+		// wait past the slam delay for the mace stage
+		context.waitTicks(6);
+		
 		selected = getSelectedSlot();
 		if(selected != 1)
 			throw new RuntimeException(
@@ -110,6 +117,39 @@ public final class StunSlamTest extends SingleplayerTest
 					+ " falling, but slot " + (selected + 1) + " is selected");
 		
 		logger.info("Phase B passed: shield breaker + mace slam performed");
+		
+		// Phase B2: a custom slam delay. With 8 ticks set, the axe
+		// shield-breaker must be selected right after the attack, and the
+		// mace only once the delay has passed.
+		input.pressKey(options -> options.keyHotbarSlots[1]);
+		context.waitTicks(2);
+		
+		runWurstCommand("setslider stunslam slam_delay 8");
+		
+		setFallDistance(5F);
+		context.waitTick();
+		
+		attack();
+		
+		selected = getSelectedSlot();
+		if(selected != 0)
+			throw new RuntimeException(
+				"StunSlam seems broken: expected the axe shield-breaker swap"
+					+ " right after the attack, but slot " + (selected + 1)
+					+ " is selected");
+		
+		context.waitTicks(12);
+		
+		selected = getSelectedSlot();
+		if(selected != 1)
+			throw new RuntimeException(
+				"StunSlam seems broken: expected the mace to be selected"
+					+ " after the custom 8-tick delay, but slot "
+					+ (selected + 1) + " is selected");
+		
+		runWurstCommand("setslider stunslam slam_delay 2");
+		
+		logger.info("Phase B2 passed: custom slam delay respected");
 		
 		// Phase C: fall less than the minimum fall distance. No swap should
 		// happen anymore.

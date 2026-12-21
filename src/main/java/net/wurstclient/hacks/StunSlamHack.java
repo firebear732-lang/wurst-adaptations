@@ -14,6 +14,7 @@ import net.minecraft.world.item.MaceItem;
 import net.wurstclient.Category;
 import net.wurstclient.SearchTags;
 import net.wurstclient.events.PlayerAttacksEntityListener;
+import net.wurstclient.events.UpdateListener;
 import net.wurstclient.hack.Hack;
 import net.wurstclient.settings.SliderSetting;
 import net.wurstclient.settings.SliderSetting.ValueDisplay;
@@ -23,35 +24,56 @@ import net.wurstclient.util.MaceDamage;
 /**
  * Falling shield-slammer: while falling far enough, attacking a blocking
  * target with an axe and a mace in the hotbar performs a shield-breaker swap
- * (axe) followed immediately by a mace swap to whichever mace deals the most
- * estimated damage.
+ * (axe), then after a short delay a mace swap to whichever mace deals the
+ * most estimated damage.
  */
 @SearchTags({"stun slam", "shield slam", "fall slam", "mace slam",
 	"shield breaker slam", "stun swap"})
 public final class StunSlamHack extends Hack
-	implements PlayerAttacksEntityListener
+	implements PlayerAttacksEntityListener, UpdateListener
 {
 	private final SliderSetting minFallDistance = new SliderSetting(
 		"Minimum fall", "How far you must be falling before the slam triggers.",
 		3, 1.5, 20, 0.5, ValueDisplay.DECIMAL.withSuffix("m"));
+	
+	private final SliderSetting slamDelay = new SliderSetting("Slam delay",
+		"How many ticks to wait between the axe shield-breaker swap and the"
+			+ " mace finisher swap.",
+		2, 0, 20, 1,
+		ValueDisplay.INTEGER.withSuffix(" ticks").withLabel(0, "instant"));
+	
+	private LivingEntity slamTarget;
+	private boolean awaitingMace;
+	private int maceTimer;
 	
 	public StunSlamHack()
 	{
 		super("StunSlam");
 		setCategory(Category.COMBAT);
 		addSetting(minFallDistance);
+		addSetting(slamDelay);
 	}
 	
 	@Override
 	protected void onEnable()
 	{
+		slamTarget = null;
+		awaitingMace = false;
+		maceTimer = 0;
+		
 		EVENTS.add(PlayerAttacksEntityListener.class, this);
+		EVENTS.add(UpdateListener.class, this);
 	}
 	
 	@Override
 	protected void onDisable()
 	{
 		EVENTS.remove(PlayerAttacksEntityListener.class, this);
+		EVENTS.remove(UpdateListener.class, this);
+		
+		awaitingMace = false;
+		slamTarget = null;
+		maceTimer = 0;
 	}
 	
 	@Override
@@ -79,14 +101,36 @@ public final class StunSlamHack extends Hack
 		if(axeSlot == -1 || maceSlot == -1)
 			return;
 		
-		// shield breaker: swap to the axe first
+		// stage 1 - shield breaker: swap to the axe
 		doSwap(axeSlot);
 		
-		// then the mace swap: whichever mace deals the most estimated damage
-		// against the target
-		int bestMace = MaceDamage.bestMaceSlot(living, true, true);
-		if(bestMace != -1)
-			doSwap(bestMace);
+		// stage 2 is scheduled: after the slam delay, swap to whichever mace
+		// deals the most estimated damage against the target
+		slamTarget = living;
+		awaitingMace = true;
+		maceTimer = slamDelay.getValueI();
+	}
+	
+	@Override
+	public void onUpdate()
+	{
+		if(!awaitingMace)
+			return;
+		if(maceTimer-- > 0)
+			return;
+			
+		// stage 2 - the mace finisher: whichever mace deals the most
+		// estimated damage against the slam target
+		awaitingMace = false;
+		
+		if(slamTarget != null && slamTarget.isAlive())
+		{
+			int bestMace = MaceDamage.bestMaceSlot(slamTarget, true, true);
+			if(bestMace != -1)
+				doSwap(bestMace);
+		}
+		
+		slamTarget = null;
 	}
 	
 	private void doSwap(int slotIndex)
