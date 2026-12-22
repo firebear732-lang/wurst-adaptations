@@ -19,6 +19,35 @@ client jar as an asset.
 
 ## Changelog
 
+### v0.6.1 — 2026-12-22
+
+**StunSlam: the delayed mace finisher now actually lands**
+
+- The mace stage used to only *hold* the damage-optimal mace after the
+  delay — no swing ever happened, so the slam dealt nothing beyond the axe
+  hit. Stage 2 now triggers a real attack on the slam target
+  (`MC.gameMode.attack`), guarded by an `attackingWithMace` flag so the
+  re-fired attack event doesn't re-run the stage-1 axe swap.
+- Root-caused the zero-damage mace hit to vanilla invulnerability frames:
+  `LivingEntity` keeps a target invulnerable to new hits for 10 ticks after
+  it was hurt (`invulnerableTime`), and a hit dealing no more damage than
+  the previous one inside that window lands with zero damage. The mace stage
+  now never fires sooner than 12 ticks after the axe hit
+  (`MIN_SLAM_DELAY`), so the finisher always lands with full damage. The
+  "Slam delay" slider still adds wait time on top; delays below 12 ticks are
+  raised to the floor.
+- Verified the held-item swap reaches the server: `MultiPlayerGameMode.attack`
+  sends `ServerboundSetCarriedItemPacket` before the attack packet, so the
+  server computes the finisher with the selected mace.
+
+**Tests**
+
+- `StunSlamTest` Phase B now proves the mace lands: the zombie gets a 200 HP
+  pool and is made vulnerable, Phase A records the damage of a single axe hit
+  as a baseline, and Phase B asserts the whole slam dealt more than that
+  baseline. Measured in the gametest run: slam 19.79 vs 7.87 for the axe
+  alone — the mace finisher added ~11.9 damage on top of the shield breaker.
+
 ### v0.6.0 — 2026-12-21
 
 **StunSlam: configurable axe→mace delay**

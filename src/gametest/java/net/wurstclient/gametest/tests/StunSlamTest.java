@@ -19,6 +19,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ItemStack;
@@ -32,7 +33,7 @@ import net.wurstclient.gametest.SingleplayerTest;
  * target while falling doesn't swap.</li>
  * <li>Phase B: with both an axe and a mace in the hotbar, attacking a
  * blocking target while falling performs the shield-breaker swap, then
- * after the default 2-tick slam delay swaps to the mace.</li>
+ * swaps to the mace and swings it, so the slam actually deals damage.</li>
  * <li>Phase B2: a custom slam delay keeps the axe state visible right after
  * the attack and only selects the mace once the delay has passed.</li>
  * <li>Phase C: while falling less than the minimum fall distance, no swap
@@ -66,6 +67,14 @@ public final class StunSlamTest extends SingleplayerTest
 		runCommand("tp @s ~ ~3 ~");
 		
 		Zombie zombie = spawnFloatingMob(EntityType.ZOMBIE, 2);
+		// make it vulnerable with a large health pool so the gametest can
+		// verify the mace actually lands (deals damage) without dying
+		server.computeOnServer(s -> {
+			zombie.getAttribute(Attributes.MAX_HEALTH).setBaseValue(200);
+			zombie.setHealth(200);
+			zombie.setInvulnerable(false);
+			return true;
+		});
 		// equip first, wait for the equipment packet to sync, then raise the
 		// shield - otherwise the use flag can sync before the equipment and
 		// the client replica never fills in its useItem
@@ -78,11 +87,14 @@ public final class StunSlamTest extends SingleplayerTest
 		waitForBlocking(zombie);
 		
 		// Phase A: no mace in the hotbar yet. Attacking the blocking target
-		// while falling must not swap anything.
+		// while falling must not swap anything. Also records the damage a
+		// single axe hit deals, as the baseline for the mace-slam check.
 		setFallDistance(5F);
 		context.waitTick();
 		
+		float healthBeforeA = zombie.getHealth();
 		attack();
+		float axeDamage = healthBeforeA - zombie.getHealth();
 		
 		int selected = getSelectedSlot();
 		if(selected != 0)
@@ -91,23 +103,34 @@ public final class StunSlamTest extends SingleplayerTest
 					+ " the hotbar, but slot " + (selected + 1)
 					+ " is selected");
 		
-		logger.info("Phase A passed: no swap without both axe and mace");
+		logger.info("Phase A passed: no swap without both axe and mace"
+			+ " (single axe hit dealt " + axeDamage + " damage)");
 		
 		// Phase B: add a mace. Attacking the blocking target while falling
 		// must perform the shield-breaker swap, then after the default
-		// 2-tick slam delay swap to the mace.
+		// 2-tick slam delay swap to the mace and swing it so it lands.
 		runCommand("item replace entity @s hotbar.1"
-			+ " with mace[enchantments={\"minecraft:density\":3}]");
+			+ " with mace[enchantments={\"minecraft:density\":3,"
+			+ "\"minecraft:smite\":5}]");
 		context.waitTicks(2);
 		clearParticles();
+		
+		// let the attack cooldown recharge so Phase B's axe hit lands at
+		// full charge - a fair baseline against Phase A's single axe hit
+		context.waitTicks(20);
 		
 		setFallDistance(5F);
 		context.waitTick();
 		
+		float healthBeforeB = zombie.getHealth();
 		attack();
 		
-		// wait past the slam delay for the mace stage
-		context.waitTicks(6);
+		// wait past the slam delay (and the invulnerability floor, which
+		// keeps the mace swing from landing inside the axe hit's hurt
+		// cooldown) for the mace stage and its swing to land
+		context.waitTicks(14);
+		
+		float slamDamage = healthBeforeB - zombie.getHealth();
 		
 		selected = getSelectedSlot();
 		if(selected != 1)
@@ -116,7 +139,15 @@ public final class StunSlamTest extends SingleplayerTest
 					+ " selected after the slam vs a blocking target while"
 					+ " falling, but slot " + (selected + 1) + " is selected");
 		
-		logger.info("Phase B passed: shield breaker + mace slam performed");
+		if(slamDamage <= axeDamage)
+			throw new RuntimeException(
+				"StunSlam seems broken: the delayed mace never landed - the"
+					+ " whole slam dealt " + slamDamage + " damage, no more"
+					+ " than the " + axeDamage + " damage of a plain axe hit");
+		
+		logger.info("Phase B passed: shield breaker + mace slam performed"
+			+ " (slam dealt " + slamDamage + " damage vs " + axeDamage
+			+ " for the axe alone)");
 		
 		// Phase B2: a custom slam delay. With 8 ticks set, the axe
 		// shield-breaker must be selected right after the attack, and the
